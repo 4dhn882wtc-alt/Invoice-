@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>請求書管理アプリ</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+    background: #f4f6f8;
+    color: #333;
+    padding: 20px;
+    line-height: 1.6;
+  }
+  .container { max-width: 1100px; margin: 0 auto; }
+  h1 { color: #2c3e50; margin-bottom: 20px; border-bottom: 3px solid #3498db; padding-bottom: 10px; }
+  h2 { color: #34495e; margin: 20px 0 10px; font-size: 18px; }
+  .card {
+    background: #fff;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+  }
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .form-grid .full { grid-column: 1 / -1; }
+  label { display: block; font-size: 13px; color: #555; margin-bottom: 4px; font-weight: bold; }
+  input, textarea, select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 14px;
+    font-family: inherit;
+  }
+  textarea { resize: vertical; min-height: 60px; }
+  button {
+    background: #3498db;
+    color: #fff;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 14px;
+    margin-right: 8px;
+    margin-top: 10px;
+  }
+  button:hover { background: #2980b9; }
+  button.danger { background: #e74c3c; }
+  button.danger:hover { background: #c0392b; }
+  button.success { background: #27ae60; }
+  button.success:hover { background: #1e8449; }
+  button.secondary { background: #95a5a6; }
+  button.secondary:hover { background: #7f8c8d; }
+
+  /* 明細テーブル */
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  th, td { border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 14px; }
+  th { background: #ecf0f1; }
+  td input { border: none; padding: 4px; }
+  .text-right { text-align: right; }
+  .text-center { text-align: center; }
+
+  /* 一覧 */
+  .list-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px;
+    border-bottom: 1px solid #eee;
+  }
+  .list-item:last-child { border-bottom: none; }
+  .list-item .info { flex: 1; }
+  .list-item .info strong { color: #2c3e50; }
+  .list-item .info small { color: #888; display: block; }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+    color: #fff;
+    background: #95a5a6;
+    margin-left: 8px;
+  }
+  .badge.paid { background: #27ae60; }
+  .badge.unpaid { background: #e67e22; }
+
+  /* 印刷プレビュー */
+  #preview {
+    background: #fff;
+    padding: 40px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+  }
+  #preview h2 { text-align: center; font-size: 28px; letter-spacing: 8px; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 20px; }
+  #preview .header-info { display: flex; justify-content: space-between; margin-bottom: 20px; }
+  #preview .sum-box { width: 250px; margin-left: auto; margin-top: 20px; }
+  #preview .sum-box div { display: flex; justify-content: space-between; padding: 4px 0; }
+  #preview .sum-box .total { border-top: 2px solid #333; font-weight: bold; font-size: 18px; padding-top: 8px; }
+
+  @media print {
+    body { background: #fff; padding: 0; }
+    .no-print { display: none !important; }
+    #preview { border: none; }
+  }
+  @media (max-width: 600px) {
+    .form-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <h1>📄 請求書管理アプリ</h1>
+
+  <!-- 自社情報 -->
+  <div class="card no-print">
+    <h2>🏢 自社情報（初回のみ入力）</h2>
+    <div class="form-grid">
+      <div>
+        <label>会社名</label>
+        <input type="text" id="companyName" placeholder="株式会社サンプル">
+      </div>
+      <div>
+        <label>担当者名</label>
+        <input type="text" id="companyContact" placeholder="山田 太郎">
+      </div>
+      <div class="full">
+        <label>住所</label>
+        <input type="text" id="companyAddress" placeholder="東京都〇〇区〇〇1-2-3">
+      </div>
+      <div>
+        <label>電話番号</label>
+        <input type="text" id="companyTel" placeholder="03-1234-5678">
+      </div>
+      <div>
+        <label>振込先</label>
+        <input type="text" id="companyBank" placeholder="〇〇銀行 〇〇支店 普通 1234567">
+      </div>
+    </div>
+    <button onclick="saveCompany()">自社情報を保存</button>
+  </div>
+
+  <!-- 請求書入力 -->
+  <div class="card no-print">
+    <h2>✏️ 請求書の作成・編集</h2>
+    <div class="form-grid">
+      <div>
+        <label>請求書番号</label>
+        <input type="text" id="invoiceNo">
+      </div>
+      <div>
+        <label>発行日</label>
+        <input type="date" id="invoiceDate">
+      </div>
+      <div>
+        <label>請求先（会社名・氏名）</label>
+        <input type="text" id="clientName" placeholder="〇〇株式会社 御中">
+      </div>
+      <div>
+        <label>支払期限</label>
+        <input type="date" id="dueDate">
+      </div>
+      <div class="full">
+        <label>件名</label>
+        <input type="text" id="subject" placeholder="〇〇プロジェクトに関する請求">
+      </div>
+    </div>
+
+    <h2>📋 明細</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:45%">品目</th>
+          <th style="width:15%">数量</th>
+          <th style="width:20%">単価</th>
+          <th style="width:15%">金額</th>
+          <th style="width:5%"></th>
+        </tr>
+      </thead>
+      <tbody id="itemsTable"></tbody>
+    </table>
+    <button class="secondary" onclick="addItem()">＋ 明細を追加</button>
+
+    <div class="form-grid" style="margin-top:15px">
+      <div>
+        <label>消費税率（％）</label>
+        <input type="number" id="taxRate" value="10" min="0" max="100">
+      </div>
+      <div>
+        <label>支払い状況</label>
+        <select id="status">
+          <option value="unpaid">未払い</option>
+          <option value="paid">入金済み</option>
+        </select>
+      </div>
+      <div class="full">
+        <label>備考</label>
+        <textarea id="remarks" placeholder="お振込手数料はご負担ください など"></textarea>
+      </div>
+    </div>
+
+    <div style="margin-top:15px">
+      <button class="success" onclick="saveInvoice()">💾 保存</button>
+      <button onclick="updatePreview()">👁 プレビュー更新</button>
+      <button class="secondary" onclick="clearForm()">🆕 新規作成</button>
+      <button class="secondary" onclick="window.print()">🖨 印刷 / PDF保存</button>
+    </div>
+  </div>
+
+  <!-- 保存済み一覧 -->
+  <div class="card no-print">
+    <h2>📚 保存済み請求書一覧</h2>
+    <div id="invoiceList"></div>
+    <div style="margin-top:15px">
+      <button class="secondary" onclick="exportData()">📥 全データをエクスポート(JSON)</button>
+      <button class="secondary" onclick="document.getElementById('importFile').click()">📤 インポート</button>
+      <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
+    </div>
+  </div>
+
+  <!-- プレビュー（印刷対象） -->
+  <div class="card">
+    <h2 class="no-print">🔍 プレビュー</h2>
+    <div id="preview"></div>
+  </div>
+</div>
+
+<script>
+/* ===== Local Storage キー ===== */
+const KEY_COMPANY = 'invoice_app_company';
+const KEY_INVOICES = 'invoice_app_invoices';
+
+let currentInvoiceId = null;
+
+/* ===== 起動時 ===== */
+window.addEventListener('load', () => {
+  loadCompany();
+  renderList();
+  clearForm();
+});
+
+/* ===== 自社情報 ===== */
+function saveCompany() {
+  const data = {
+    name: companyName.value,
+    contact: companyContact.value,
+    address: companyAddress.value,
+    tel: companyTel.value,
+    bank: companyBank.value
+  };
+  localStorage.setItem(KEY_COMPANY, JSON.stringify(data));
+  alert('自社情報を保存しました');
+  updatePreview();
+}
+function loadCompany() {
+  const raw = localStorage.getItem(KEY_COMPANY);
+  if (!raw) return;
+  const d = JSON.parse(raw);
+  companyName.value = d.name || '';
+  companyContact.value = d.contact || '';
+  companyAddress.value = d.address || '';
+  companyTel.value = d.tel || '';
+  companyBank.value = d.bank || '';
+}
+
+/* ===== 明細 ===== */
+function addItem(name='', qty=1, price=0) {
+  const tbody = document.getElementById('itemsTable');
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input type="text" class="item-name" value="${name}" placeholder="品目名"></td>
+    <td><input type="number" class="item-qty" value="${qty}" min="0" step="1" oninput="calcTotal()"></td>
+    <td><input type="number" class="item-price" value="${price}" min="0" step="1" oninput="calcTotal()"></td>
+    <td class="item-amount text-right">0</td>
+    <td class="text-center"><button class="danger" style="padding:4px 8px;margin:0" onclick="this.closest('tr').remove();calcTotal()">×</button></td>
+  `;
+  tbody.appendChild(tr);
+  calcTotal();
+}
+
+function calcTotal() {
+  let subtotal = 0;
+  document.querySelectorAll('#itemsTable tr').forEach(tr => {
+    const qty = +tr.querySelector('.item-qty').value || 0;
+    const price = +tr.querySelector('.item-price').value || 0;
+    const amount = qty * price;
+    tr.querySelector('.item-amount').textContent = amount.toLocaleString();
+    subtotal += amount;
+  });
+  return subtotal;
+}
+
+/* ===== 請求書保存 ===== */
+function getInvoices() {
+  return JSON.parse(localStorage.getItem(KEY_INVOICES) || '[]');
+}
+function setInvoices(arr) {
+  localStorage.setItem(KEY_INVOICES, JSON.stringify(arr));
+}
+
+function saveInvoice() {
+  if (!invoiceNo.value || !clientName.value) {
+    alert('請求書番号と請求先は必須です');
+    return;
+  }
+  const items = [];
+  document.querySelectorAll('#itemsTable tr').forEach(tr => {
+    items.push({
+      name: tr.querySelector('.item-name').value,
+      qty: +tr.querySelector('.item-qty').value || 0,
+      price: +tr.querySelector('.item-price').value || 0
+    });
+  });
+  const data = {
+    id: currentInvoiceId || Date.now().toString(),
+    no: invoiceNo.value,
+    date: invoiceDate.value,
+    due: dueDate.value,
+    client: clientName.value,
+    subject: subject.value,
+    items: items,
+    taxRate: +taxRate.value || 0,
+    status: status.value,
+    remarks: remarks.value,
+    updatedAt: new Date().toISOString()
+  };
+  const list = getInvoices();
+  const idx = list.findIndex(x => x.id === data.id);
+  if (idx >= 0) list[idx] = data;
+  else list.push(data);
+  setInvoices(list);
+  currentInvoiceId = data.id;
+  alert('保存しました');
+  renderList();
+  updatePreview();
+}
+
+function clearForm() {
+  currentInvoiceId = null;
+  invoiceNo.value = 'INV-' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + String(Math.floor(Math.random()*1000)).padStart(3,'0');
+  invoiceDate.value = new Date().toISOString().slice(0,10);
+  const due = new Date(); due.setDate(due.getDate()+30);
+  dueDate.value = due.toISOString().slice(0,10);
+  clientName.value = '';
+  subject.value = '';
+  taxRate.value = 10;
+  status.value = 'unpaid';
+  remarks.value = '';
+  document.getElementById('itemsTable').innerHTML = '';
+  addItem();
+  updatePreview();
+}
+
+function loadInvoice(id) {
+  const inv = getInvoices().find(x => x.id === id);
+  if (!inv) return;
+  currentInvoiceId = inv.id;
+  invoiceNo.value = inv.no;
+  invoiceDate.value = inv.date;
+  dueDate.value = inv.due;
+  clientName.value = inv.client;
+  subject.value = inv.subject;
+  taxRate.value = inv.taxRate;
+  status.value = inv.status;
+  remarks.value = inv.remarks;
+  document.getElementById('itemsTable').innerHTML = '';
+  (inv.items || []).forEach(it => addItem(it.name, it.qty, it.price));
+  if (!inv.items || inv.items.length === 0) addItem();
+  updatePreview();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+function deleteInvoice(id) {
+  if (!confirm('この請求書を削除しますか？')) return;
+  setInvoices(getInvoices().filter(x => x.id !== id));
+  if (currentInvoiceId === id) clearForm();
+  renderList();
+}
+
+function togglePaid(id) {
+  const list = getInvoices();
+  const inv = list.find(x => x.id === id);
+  if (!inv) return;
+  inv.status = inv.status === 'paid' ? 'unpaid' : 'paid';
+  setInvoices(list);
+  renderList();
+  if (currentInvoiceId === id) status.value = inv.status;
+}
+
+/* ===== 一覧表示 ===== */
+function renderList() {
+  const list = getInvoices().sort((a,b) => (b.date||'').localeCompare(a.date||''));
+  const wrap = document.getElementById('invoiceList');
+  if (list.length === 0) {
+    wrap.innerHTML = '<p style="color:#888">保存された請求書はまだありません</p>';
+    return;
+  }
+  wrap.innerHTML = list.map(inv => {
+    const total = calcInvoiceTotal(inv);
+    const badge = inv.status === 'paid'
+      ? '<span class="badge paid">入金済み</span>'
+      : '<span class="badge unpaid">未払い</span>';
+    return `
+      <div class="list-item">
+        <div class="info">
+          <strong>${inv.no}</strong> ${badge}<br>
+          <small>${inv.date || ''} / ${inv.client || ''} / 合計 ¥${total.toLocaleString()}</small>
+        </div>
+        <div>
+          <button onclick="loadInvoice('${inv.id}')">編集</button>
+          <button class="secondary" onclick="togglePaid('${inv.id}')">状態切替</button>
+          <button class="danger" onclick="deleteInvoice('${inv.id}')">削除</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function calcInvoiceTotal(inv) {
+  const sub = (inv.items||[]).reduce((s,it) => s + (it.qty*it.price), 0);
+  const tax = Math.floor(sub * (inv.taxRate||0) / 100);
+  return sub + tax;
+}
+
+/* ===== プレビュー ===== */
+function updatePreview() {
+  const company = JSON.parse(localStorage.getItem(KEY_COMPANY) || '{}');
+  const items = [];
+  document.querySelectorAll('#itemsTable tr').forEach(tr => {
+    items.push({
+      name: tr.querySelector('.item-name').value,
+      qty: +tr.querySelector('.item-qty').value || 0,
+      price: +tr.querySelector('.item-price').value || 0
+    });
+  });
+  const subtotal = items.reduce((s,it) => s + it.qty*it.price, 0);
+  const tax = Math.floor(subtotal * (+taxRate.value||0) / 100);
+  const total = subtotal + tax;
+
+  document.getElementById('preview').innerHTML = `
+    <h2>請 求 書</h2>
+    <div class="header-info">
+      <div>
+        <strong style="font-size:18px">${clientName.value || '_________ 御中'}</strong><br>
+        <div style="margin-top:10px">件名：${subject.value || ''}</div>
+        <div>下記の通りご請求申し上げます。</div>
+      </div>
+      <div style="text-align:right">
+        <div>請求書番号：${invoiceNo.value}</div>
+        <div>発行日：${invoiceDate.value}</div>
+        <div>支払期限：${dueDate.value}</div>
+        <hr style="margin:8px 0">
+        <strong>${company.name || ''}</strong><br>
+        <small>${company.address || ''}</small><br>
+        <small>TEL: ${company.tel || ''}</small><br>
+        <small>担当: ${company.contact || ''}</small>
+      </div>
+    </div>
+
+    <div style="font-size:20px;text-align:center;background:#f0f0f0;padding:10px;margin:20px 0">
+      ご請求金額　¥${total.toLocaleString()}（税込）
+    </div>
+
+    <table>
+      <thead>
+        <tr><th>品目</th><th class="text-right">数量</th><th class="text-right">単価</th><th class="text-right">金額</th></tr>
+      </thead>
+      <tbody>
+        ${items.map(it => `
+          <tr>
+            <td>${it.name || ''}</td>
+            <td class="text-right">${it.qty}</td>
+            <td class="text-right">¥${it.price.toLocaleString()}</td>
+            <td class="text-right">¥${(it.qty*it.price).toLocaleString()}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+
+    <div class="sum-box">
+      <div><span>小計</span><span>¥${subtotal.toLocaleString()}</span></div>
+      <div><span>消費税(${taxRate.value}%)</span><span>¥${tax.toLocaleString()}</span></div>
+      <div class="total"><span>合計</span><span>¥${total.toLocaleString()}</span></div>
+    </div>
+
+    <div style="margin-top:30px">
+      <strong>お振込先</strong><br>
+      ${company.bank || ''}
+    </div>
+
+    ${remarks.value ? `<div style="margin-top:20px"><strong>備考</strong><br>${remarks.value.replace(/\n/g,'<br>')}</div>` : ''}
+  `;
+}
+
+/* ===== エクスポート / インポート ===== */
+function exportData() {
+  const data = {
+    company: JSON.parse(localStorage.getItem(KEY_COMPANY) || '{}'),
+    invoices: getInvoices()
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'invoices_backup_' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importData(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (data.company) localStorage.setItem(KEY_COMPANY, JSON.stringify(data.company));
+      if (data.invoices) setInvoices(data.invoices);
+      loadCompany();
+      renderList();
+      alert('インポートが完了しました');
+    } catch(err) {
+      alert('ファイルの読み込みに失敗しました');
+    }
+  };
+  reader.readAsText(file);
+  ev.target.value = '';
+}
+
+/* 入力変更でプレビュー自動更新 */
+document.addEventListener('input', e => {
+  if (e.target.closest('.card')) updatePreview();
+});
+</script>
+</body>
+</html>
